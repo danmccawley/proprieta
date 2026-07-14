@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { X, Mail, User, UserPlus } from 'lucide-react';
+import { X, Mail, User } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
+import { lookupUserByEmail } from '../../lib/userLifecycle';
 
 type SendLenderInvitationProps = {
   onClose: () => void;
@@ -35,15 +36,10 @@ export function SendLenderInvitation({
     setSuccess('');
 
     try {
-      const { data: authUsers } = await supabase.auth.admin.listUsers();
-      const existingUser = authUsers?.users.find(u => u.email === formData.email);
+      const existingUser = await lookupUserByEmail(formData.email);
 
-      if (existingUser) {
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('id, user_type')
-          .eq('id', existingUser.id)
-          .maybeSingle();
+      if (existingUser.exists && existingUser.userId && existingUser.role) {
+        const profile = { id: existingUser.userId, user_type: existingUser.role };
 
         if (profile && profile.user_type === 'buyer') {
           setSuccess('This user already has an account and has been added as a lead!');

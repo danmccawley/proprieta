@@ -55,9 +55,8 @@ CREATE POLICY "Admins can view all price change notifications"
   TO authenticated
   USING (
     EXISTS (
-      SELECT 1 FROM users
-      WHERE users.id = auth.uid()
-      AND users.user_type = 'admin'
+      SELECT 1 FROM public.admin_users
+      WHERE admin_users.id = (select auth.uid())
     )
   );
 
@@ -72,7 +71,7 @@ CREATE INDEX IF NOT EXISTS idx_price_change_notifications_buyer_id
 CREATE OR REPLACE FUNCTION notify_price_change()
 RETURNS trigger
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -85,26 +84,26 @@ BEGIN
 
     -- Get property details
     SELECT
-      address,
+      address_line1,
       city,
       state
     INTO property_record
-    FROM properties
+    FROM public.properties
     WHERE id = NEW.id;
 
     -- Loop through all buyers who have favorited this property
     FOR favorite_record IN
-      SELECT DISTINCT buyer_id
-      FROM favorites
+      SELECT DISTINCT user_id AS buyer_id
+      FROM public.favorites
       WHERE property_id = NEW.id
     LOOP
       -- Get buyer details
       SELECT
         u.email,
-        us.full_name
+        profiles.full_name
       INTO buyer_record
       FROM auth.users u
-      LEFT JOIN users us ON us.id = u.id
+      LEFT JOIN public.profiles ON profiles.id = u.id
       WHERE u.id = favorite_record.buyer_id;
 
       -- Skip if buyer email not found
@@ -113,7 +112,7 @@ BEGIN
       END IF;
 
       -- Insert notification record
-      INSERT INTO price_change_notifications (
+      INSERT INTO public.price_change_notifications (
         property_id,
         buyer_id,
         old_price,
@@ -136,7 +135,7 @@ BEGIN
         body := jsonb_build_object(
           'buyer_email', buyer_record.email,
           'buyer_name', COALESCE(buyer_record.full_name, 'Valued Buyer'),
-          'property_address', property_record.address,
+          'property_address', property_record.address_line1,
           'property_city', property_record.city,
           'property_state', property_record.state,
           'old_price', OLD.price,

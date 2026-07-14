@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { RouterProvider, useRouter, useNavigate } from './components/Navigation/Router';
 import { supabase } from './lib/supabase';
+import { config } from './config';
 import { Header } from './components/Navigation/Header';
 import { HomePage } from './components/Home/HomePage';
 import { SignIn } from './components/Auth/SignIn';
@@ -242,7 +243,9 @@ function AppContent() {
 
     if (!loading && user && profile) {
       if (currentRoute.path === '/auth' || currentRoute.path === '/' || currentRoute.path === '/signup' || currentRoute.path === '/signin') {
-        if (profile.user_type === 'agent') {
+        if (profile.user_type === 'admin') {
+          navigate('/admin');
+        } else if (profile.user_type === 'agent') {
           checkAgentProfile();
         } else if (profile.user_type === 'service_provider') {
           checkServiceProviderProfile();
@@ -325,6 +328,13 @@ function AppContent() {
 
     if (currentRoute.path === '/dashboard') {
       if (!user) return <AuthPage />;
+      if (profile?.user_type === 'admin') {
+        return (
+          <div className="min-h-screen bg-gray-100">
+            <AdminDashboard />
+          </div>
+        );
+      }
       if (profile?.user_type === 'agent') {
         return (
           <div className="min-h-screen bg-gray-100">
@@ -1190,6 +1200,14 @@ function App() {
     <AuthProvider>
       <ThemeProvider>
         <RouterProvider>
+          {config.prototypeMode && (
+            <div
+              role="status"
+              className="bg-amber-300 px-4 py-2 text-center text-sm font-semibold text-amber-950"
+            >
+              Prototype sandbox — test data only. Payments, legal signatures, email, and SMS are simulated or disabled.
+            </div>
+          )}
           <AppContent />
         </RouterProvider>
       </ThemeProvider>

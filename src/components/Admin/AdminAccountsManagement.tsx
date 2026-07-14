@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react';
-import { Search, Ban, Trash2, CheckCircle, XCircle, User, ArrowLeft } from 'lucide-react';
+import { Search, Ban, Trash2, CheckCircle, User, ArrowLeft, UserPlus } from 'lucide-react';
 import { supabase, Profile } from '../../lib/supabase';
+import { runUserLifecycle } from '../../lib/userLifecycle';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNavigate } from '../Navigation/Router';
+import { CreateUserModal } from './CreateUserModal';
 
 type UserWithDetails = Profile & {
   agent_profile?: { license_number: string };
@@ -26,6 +28,7 @@ export function AdminAccountsManagement() {
   const [selectedUser, setSelectedUser] = useState<UserWithDetails | null>(null);
   const [showSuspendModal, setShowSuspendModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [showCreateModal, setShowCreateModal] = useState(false);
   const [suspensionReason, setSuspensionReason] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
 
@@ -146,29 +149,13 @@ export function AdminAccountsManagement() {
   };
 
   const handleSuspendUser = async () => {
-    if (!selectedUser || !suspensionReason.trim()) return;
+    if (!selectedUser || (!selectedUser.is_suspended && !suspensionReason.trim())) return;
 
     setActionLoading(true);
     try {
-      const { error: updateError } = await supabase
-        .from('profiles')
-        .update({
-          is_suspended: !selectedUser.is_suspended,
-          suspended_at: selectedUser.is_suspended ? null : new Date().toISOString(),
-          suspension_reason: selectedUser.is_suspended ? null : suspensionReason,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', selectedUser.id);
-
-      if (updateError) throw updateError;
-
-      await supabase.from('admin_audit_log').insert({
-        admin_id: user!.id,
-        action_type: selectedUser.is_suspended ? 'unsuspend_user' : 'suspend_user',
-        target_type: 'profile',
-        target_id: selectedUser.id,
-        details: { reason: suspensionReason, user_type: selectedUser.user_type },
-      });
+      await runUserLifecycle(selectedUser.is_suspended
+        ? { action: 'reactivate', userId: selectedUser.id }
+        : { action: 'suspend', userId: selectedUser.id, reason: suspensionReason });
 
       await loadUsers();
       setShowSuspendModal(false);
@@ -187,21 +174,7 @@ export function AdminAccountsManagement() {
 
     setActionLoading(true);
     try {
-      // Log the action first
-      await supabase.from('admin_audit_log').insert({
-        admin_id: user!.id,
-        action_type: 'delete_user',
-        target_type: 'profile',
-        target_id: selectedUser.id,
-        details: { user_type: selectedUser.user_type, full_name: selectedUser.full_name },
-      });
-
-      // Use the admin delete function which handles auth.users deletion
-      const { error: deleteError } = await supabase.rpc('admin_delete_user', {
-        target_user_id: selectedUser.id
-      });
-
-      if (deleteError) throw deleteError;
+      await runUserLifecycle({ action: 'delete', userId: selectedUser.id });
 
       await loadUsers();
       setShowDeleteModal(false);
@@ -241,7 +214,17 @@ export function AdminAccountsManagement() {
             Back to Admin Dashboard
           </button>
           <h1 className="text-3xl font-bold text-gray-800">Account Management</h1>
-          <p className="text-gray-600 mt-2">View, suspend, and manage user accounts</p>
+          <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-gray-600">Create, activate, suspend, and delete every stakeholder type</p>
+            <button
+              type="button"
+              onClick={() => setShowCreateModal(true)}
+              className="inline-flex items-center justify-center gap-2 rounded-md bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700"
+            >
+              <UserPlus size={18} />
+              Create user
+            </button>
+          </div>
         </div>
       </div>
 
@@ -266,9 +249,14 @@ export function AdminAccountsManagement() {
               <option value="all">All Users</option>
               <option value="buyer">Buyers</option>
               <option value="seller">Sellers</option>
+              <option value="renter">Renters</option>
+              <option value="property_owner">Property Owners</option>
               <option value="agent">Agents</option>
+              <option value="managed_user">Managed Users</option>
               <option value="service_provider">Service Providers</option>
               <option value="mortgage_lender">Mortgage Lenders</option>
+              <option value="brokerage">Brokerages</option>
+              <option value="admin">Administrators</option>
               <option value="suspended">Suspended</option>
             </select>
           </div>
@@ -520,6 +508,15 @@ export function AdminAccountsManagement() {
             </div>
           </div>
         </div>
+      )}
+      {showCreateModal && (
+        <CreateUserModal
+          onClose={() => setShowCreateModal(false)}
+          onSuccess={() => {
+            setShowCreateModal(false);
+            loadUsers();
+          }}
+        />
       )}
     </div>
   );

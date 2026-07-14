@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
-import { UserPlus, Edit2, Trash2, Key, Mail, User, Check, X } from 'lucide-react';
+import { UserPlus, Edit2, Trash2, User, Check, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { runUserLifecycle } from '../../lib/userLifecycle';
 import { useAuth } from '../../contexts/AuthContext';
 
 type ManagedAccount = {
@@ -239,56 +240,20 @@ function CreateManagedAccountModal({ onClose, onSuccess }: CreateManagedAccountM
     setError('');
 
     try {
-      const { data: { session: currentSession } } = await supabase.auth.getSession();
-
-      const { data: authData, error: signUpError } = await supabase.auth.signUp({
+      await runUserLifecycle({
+        action: 'create',
         email: formData.email,
         password: formData.password,
-        options: {
-          data: {
-            full_name: formData.fullName,
-            user_type: 'managed_user',
-          },
+        fullName: formData.fullName,
+        phoneNumber: formData.phoneNumber || undefined,
+        role: 'managed_user',
+        accountName: formData.accountName,
+        managedAccountPermissions: {
+          canCreateListings: formData.canCreate,
+          canEditListings: formData.canEdit,
+          canDeleteListings: formData.canDelete,
         },
       });
-
-      if (signUpError) throw signUpError;
-      if (!authData.user) throw new Error('Failed to create user');
-
-      const newUserId = authData.user.id;
-
-      if (currentSession) {
-        await supabase.auth.setSession({
-          access_token: currentSession.access_token,
-          refresh_token: currentSession.refresh_token,
-        });
-      }
-
-      const { error: profileError } = await supabase.from('profiles').insert({
-        id: newUserId,
-        user_type: 'managed_user',
-        full_name: formData.fullName,
-        phone_number: formData.phoneNumber || null,
-        managed_by_agent_id: user.id,
-      });
-
-      if (profileError) throw profileError;
-
-      const { error: managedAccountError } = await supabase
-        .from('agent_managed_accounts')
-        .insert({
-          agent_id: user.id,
-          managed_user_id: newUserId,
-          account_name: formData.accountName,
-          can_create_listings: formData.canCreate,
-          can_edit_listings: formData.canEdit,
-          can_delete_listings: formData.canDelete,
-        });
-
-      if (managedAccountError) {
-        console.error('Error inserting managed account:', managedAccountError);
-        throw new Error(`Failed to create managed account relationship: ${managedAccountError.message}`);
-      }
 
       onSuccess();
     } catch (err: any) {
@@ -349,8 +314,9 @@ function CreateManagedAccountModal({ onClose, onSuccess }: CreateManagedAccountM
               onChange={(e) => setFormData({ ...formData, password: e.target.value })}
               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500"
               required
-              minLength={6}
+              minLength={12}
             />
+            <p className="mt-1 text-xs text-gray-500">Use at least 12 characters. The agent's session remains unchanged.</p>
           </div>
 
           <div>

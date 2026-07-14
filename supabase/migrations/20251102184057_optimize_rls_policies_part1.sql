@@ -45,34 +45,34 @@ CREATE POLICY "Assigned agent can update property"
 CREATE POLICY "Authenticated users can create properties"
   ON properties FOR INSERT
   TO authenticated
-  WITH CHECK ((SELECT auth.uid()) IS NOT NULL);
+  WITH CHECK (listed_by = (SELECT auth.uid()));
 
 CREATE POLICY "Property owner can delete own property"
   ON properties FOR DELETE
   TO authenticated
-  USING (property_owner_id = (SELECT auth.uid()));
+  USING (listed_by = (SELECT auth.uid()));
 
 CREATE POLICY "Property owner can update own property"
   ON properties FOR UPDATE
   TO authenticated
-  USING (property_owner_id = (SELECT auth.uid()))
-  WITH CHECK (property_owner_id = (SELECT auth.uid()));
+  USING (listed_by = (SELECT auth.uid()))
+  WITH CHECK (listed_by = (SELECT auth.uid()));
 
 CREATE POLICY "Property owners can delete own listings"
   ON properties FOR DELETE
   TO authenticated
-  USING (property_owner_id = (SELECT auth.uid()));
+  USING (listed_by = (SELECT auth.uid()));
 
 CREATE POLICY "Property owners can update own listings"
   ON properties FOR UPDATE
   TO authenticated
-  USING (property_owner_id = (SELECT auth.uid()))
-  WITH CHECK (property_owner_id = (SELECT auth.uid()));
+  USING (listed_by = (SELECT auth.uid()))
+  WITH CHECK (listed_by = (SELECT auth.uid()));
 
 CREATE POLICY "Property owners can view own listings"
   ON properties FOR SELECT
   TO authenticated
-  USING (property_owner_id = (SELECT auth.uid()));
+  USING (listed_by = (SELECT auth.uid()));
 
 CREATE POLICY "Sellers can update own properties"
   ON properties FOR UPDATE

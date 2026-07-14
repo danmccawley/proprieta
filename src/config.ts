@@ -1,24 +1,26 @@
-// Public configuration that's safe to commit to version control
-// These keys are designed to be exposed in client-side code
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim();
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim();
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || 'https://rfdaepolwygosvwunhnk.supabase.co';
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJmZGFlcG9sd3lnb3N2d3VuaG5rIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjAxMjEwODYsImV4cCI6MjA3NTY5NzA4Nn0.zqEX5HrXyE8uS2ymApqe6MHWIgFsS4rjml_R-U7tFvw';
+if (!supabaseUrl || !supabaseAnonKey) {
+  throw new Error(
+    'Missing Supabase configuration. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.'
+  );
+}
 
-console.log('[CONFIG] Loaded configuration:', {
-  supabaseUrl: supabaseUrl.substring(0, 30) + '...',
-  anonKeyLength: supabaseAnonKey.length,
-  hasStripeKey: !!import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY
-});
+const stripePublishableKey = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY?.trim();
+const prototypeMode = import.meta.env.VITE_PROTOTYPE_MODE === 'true';
 
 export const config = {
   supabase: {
     url: supabaseUrl,
     anonKey: supabaseAnonKey
   },
+  prototypeMode,
   stripe: {
-    publishableKey: import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY || 'pk_test_51STYQ3RZodcdIoVzchqP3mCryf4IH6uh7tVnPiz5rKso6mwoqn4RupV69gVGqsw9ACOXerHV5fDlZeNbJJ9hz0bc00X8Z8QG2r'
+    publishableKey: stripePublishableKey ?? null,
+    enabled: !prototypeMode && Boolean(stripePublishableKey)
   },
-  siteUrl: import.meta.env.SITE_URL || 'https://proprieta-proprios-4za9.bolt.host'
+  siteUrl: import.meta.env.VITE_SITE_URL?.trim() || window.location.origin
 };
 
 // Helper function to get edge function URL

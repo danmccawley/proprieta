@@ -29,5 +29,5 @@ CREATE POLICY "Agents can update own profile tutorial status"
   ON agent_profiles
   FOR UPDATE
   TO authenticated
-  USING (auth.uid() = user_id)
-  WITH CHECK (auth.uid() = user_id);
+  USING (auth.uid() = id)
+  WITH CHECK (auth.uid() = id);

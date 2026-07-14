@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { X, Mail, UserPlus, Briefcase, User, Users, Wrench, Building, Home } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
+import { lookupUserByEmail } from '../../lib/userLifecycle';
 
 type SendInvitationProps = {
   onClose: () => void;
@@ -46,15 +47,10 @@ export function SendInvitation({
 
       const currentUserType = currentUserProfile?.user_type;
 
-      const { data: authUsers } = await supabase.auth.admin.listUsers();
-      const existingUser = authUsers?.users.find(u => u.email === formData.email);
+      const existingUser = await lookupUserByEmail(formData.email);
 
-      if (existingUser) {
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('id, user_type')
-          .eq('id', existingUser.id)
-          .maybeSingle();
+      if (existingUser.exists && existingUser.userId && existingUser.role) {
+        const profile = { id: existingUser.userId, user_type: existingUser.role };
 
         if (profile) {
           if (formData.userType === 'agent' && profile.user_type !== 'agent') {

@@ -56,7 +56,12 @@ CREATE INDEX IF NOT EXISTS idx_documents_service_provider_id ON documents(servic
 CREATE INDEX IF NOT EXISTS idx_documents_signed_by ON documents(signed_by);
 
 -- Docusign Documents
-CREATE INDEX IF NOT EXISTS idx_docusign_documents_document_id ON docusign_documents(document_id);
+DO $$
+BEGIN
+  IF to_regclass('public.docusign_documents') IS NOT NULL THEN
+    EXECUTE 'CREATE INDEX IF NOT EXISTS idx_docusign_documents_document_id ON public.docusign_documents(document_id)';
+  END IF;
+END $$;
 
 -- Invitations
 CREATE INDEX IF NOT EXISTS idx_invitations_accepted_by ON invitations(accepted_by);

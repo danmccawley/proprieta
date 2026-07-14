@@ -278,26 +278,9 @@ CREATE POLICY "Users can view own documents"
   TO authenticated
   USING (owner_id = (SELECT auth.uid()));
 
--- DocuSign Documents
-DROP POLICY IF EXISTS "Property owners can delete their docusign documents" ON docusign_documents;
-DROP POLICY IF EXISTS "Property owners can update their docusign documents" ON docusign_documents;
-DROP POLICY IF EXISTS "Property owners can view their docusign documents" ON docusign_documents;
-
-CREATE POLICY "Property owners can delete their docusign documents"
-  ON docusign_documents FOR DELETE
-  TO authenticated
-  USING (property_owner_id = (SELECT auth.uid()));
-
-CREATE POLICY "Property owners can update their docusign documents"
-  ON docusign_documents FOR UPDATE
-  TO authenticated
-  USING (property_owner_id = (SELECT auth.uid()))
-  WITH CHECK (property_owner_id = (SELECT auth.uid()));
-
-CREATE POLICY "Property owners can view their docusign documents"
-  ON docusign_documents FOR SELECT
-  TO authenticated
-  USING (property_owner_id = (SELECT auth.uid()));
+-- DocuSign policies intentionally omitted. No migration in this repository
+-- creates public.docusign_documents; policies must be added atomically when
+-- that table is introduced.
 
 -- Favorites
 DROP POLICY IF EXISTS "Users can remove own favorites" ON favorites;
@@ -319,7 +302,11 @@ DROP POLICY IF EXISTS "Users can view own invitations" ON invitations;
 CREATE POLICY "Users can view own invitations"
   ON invitations FOR SELECT
   TO authenticated
-  USING (sender_id = (SELECT auth.uid()));
+  USING (
+    agent_id = (SELECT auth.uid()) OR
+    service_provider_id = (SELECT auth.uid()) OR
+    property_owner_id = (SELECT auth.uid())
+  );
 
 -- Invoice Items
 DROP POLICY IF EXISTS "Service providers can delete own invoice items" ON invoice_items;
@@ -370,13 +357,13 @@ DROP POLICY IF EXISTS "Mortgage lenders can update own profile" ON mortgage_lend
 CREATE POLICY "Mortgage lenders can delete own profile"
   ON mortgage_lender_profiles FOR DELETE
   TO authenticated
-  USING (user_id = (SELECT auth.uid()));
+  USING (id = (SELECT auth.uid()));
 
 CREATE POLICY "Mortgage lenders can update own profile"
   ON mortgage_lender_profiles FOR UPDATE
   TO authenticated
-  USING (user_id = (SELECT auth.uid()))
-  WITH CHECK (user_id = (SELECT auth.uid()));
+  USING (id = (SELECT auth.uid()))
+  WITH CHECK (id = (SELECT auth.uid()));
 
 -- Phone Verification Codes
 DROP POLICY IF EXISTS "Users can update own verification codes" ON phone_verification_codes;
@@ -424,18 +411,18 @@ DROP POLICY IF EXISTS "Property owners can view own leads" ON property_owner_lea
 CREATE POLICY "Property owners can delete own leads"
   ON property_owner_leads FOR DELETE
   TO authenticated
-  USING (owner_id = (SELECT auth.uid()));
+  USING (property_owner_id = (SELECT auth.uid()));
 
 CREATE POLICY "Property owners can update own leads"
   ON property_owner_leads FOR UPDATE
   TO authenticated
-  USING (owner_id = (SELECT auth.uid()))
-  WITH CHECK (owner_id = (SELECT auth.uid()));
+  USING (property_owner_id = (SELECT auth.uid()))
+  WITH CHECK (property_owner_id = (SELECT auth.uid()));
 
 CREATE POLICY "Property owners can view own leads"
   ON property_owner_leads FOR SELECT
   TO authenticated
-  USING (owner_id = (SELECT auth.uid()));
+  USING (property_owner_id = (SELECT auth.uid()));
 
 -- Property Owner Profiles
 DROP POLICY IF EXISTS "Property owners can update own profile" ON property_owner_profiles;
@@ -444,13 +431,13 @@ DROP POLICY IF EXISTS "Property owners can view own profile" ON property_owner_p
 CREATE POLICY "Property owners can update own profile"
   ON property_owner_profiles FOR UPDATE
   TO authenticated
-  USING (user_id = (SELECT auth.uid()))
-  WITH CHECK (user_id = (SELECT auth.uid()));
+  USING (id = (SELECT auth.uid()))
+  WITH CHECK (id = (SELECT auth.uid()));
 
 CREATE POLICY "Property owners can view own profile"
   ON property_owner_profiles FOR SELECT
   TO authenticated
-  USING (user_id = (SELECT auth.uid()));
+  USING (id = (SELECT auth.uid()));
 
 -- Property Rejections
 DROP POLICY IF EXISTS "Users can delete their own rejections" ON property_rejections;
@@ -576,18 +563,18 @@ DROP POLICY IF EXISTS "Service providers can view own appointments" ON service_p
 CREATE POLICY "Service providers can delete own appointments"
   ON service_provider_appointments FOR DELETE
   TO authenticated
-  USING (provider_id = (SELECT auth.uid()));
+  USING (service_provider_id = (SELECT auth.uid()));
 
 CREATE POLICY "Service providers can update own appointments"
   ON service_provider_appointments FOR UPDATE
   TO authenticated
-  USING (provider_id = (SELECT auth.uid()))
-  WITH CHECK (provider_id = (SELECT auth.uid()));
+  USING (service_provider_id = (SELECT auth.uid()))
+  WITH CHECK (service_provider_id = (SELECT auth.uid()));
 
 CREATE POLICY "Service providers can view own appointments"
   ON service_provider_appointments FOR SELECT
   TO authenticated
-  USING (provider_id = (SELECT auth.uid()));
+  USING (service_provider_id = (SELECT auth.uid()));
 
 -- Service Provider Leads
 DROP POLICY IF EXISTS "Service providers can delete own leads" ON service_provider_leads;
@@ -597,18 +584,18 @@ DROP POLICY IF EXISTS "Service providers can view own leads" ON service_provider
 CREATE POLICY "Service providers can delete own leads"
   ON service_provider_leads FOR DELETE
   TO authenticated
-  USING (provider_id = (SELECT auth.uid()));
+  USING (service_provider_id = (SELECT auth.uid()));
 
 CREATE POLICY "Service providers can update own leads"
   ON service_provider_leads FOR UPDATE
   TO authenticated
-  USING (provider_id = (SELECT auth.uid()))
-  WITH CHECK (provider_id = (SELECT auth.uid()));
+  USING (service_provider_id = (SELECT auth.uid()))
+  WITH CHECK (service_provider_id = (SELECT auth.uid()));
 
 CREATE POLICY "Service providers can view own leads"
   ON service_provider_leads FOR SELECT
   TO authenticated
-  USING (provider_id = (SELECT auth.uid()));
+  USING (service_provider_id = (SELECT auth.uid()));
 
 -- Service Provider Photos
 DROP POLICY IF EXISTS "Service providers can delete own photos" ON service_provider_photos;
@@ -638,13 +625,13 @@ DROP POLICY IF EXISTS "Service providers can view own profile" ON service_provid
 CREATE POLICY "Service providers can update own profile"
   ON service_provider_profiles FOR UPDATE
   TO authenticated
-  USING (user_id = (SELECT auth.uid()))
-  WITH CHECK (user_id = (SELECT auth.uid()));
+  USING (id = (SELECT auth.uid()))
+  WITH CHECK (id = (SELECT auth.uid()));
 
 CREATE POLICY "Service providers can view own profile"
   ON service_provider_profiles FOR SELECT
   TO authenticated
-  USING (user_id = (SELECT auth.uid()));
+  USING (id = (SELECT auth.uid()));
 
 -- Service Provider Reviews
 DROP POLICY IF EXISTS "Reviewers can update own reviews" ON service_provider_reviews;

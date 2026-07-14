@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Mail, Phone, Calendar, Tag, MessageSquare, UserPlus, TrendingUp, Trash2, Send } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { lookupUserByEmail } from '../../lib/userLifecycle';
 import { useAuth } from '../../contexts/AuthContext';
 import { SendInvitation } from './SendInvitation';
 import { UpdateBuyerProgress } from './UpdateBuyerProgress';
@@ -122,10 +123,9 @@ export function ProspectsList() {
   const handleUpdateProgress = async (prospect: Prospect) => {
     try {
       // First check if this prospect has a user account
-      const { data: authUsers } = await supabase.auth.admin.listUsers();
-      const existingUser = authUsers?.users.find(u => u.email === prospect.email);
+      const existingUser = await lookupUserByEmail(prospect.email);
 
-      if (!existingUser) {
+      if (!existingUser.exists || !existingUser.userId) {
         alert('This prospect needs to accept an invitation and create an account before you can track their progress.');
         return;
       }
@@ -135,7 +135,7 @@ export function ProspectsList() {
         .from('agent_clients')
         .select('client_id, client_type')
         .eq('agent_id', user?.id)
-        .eq('client_id', existingUser.id)
+        .eq('client_id', existingUser.userId)
         .maybeSingle();
 
       if (!clientRelation) {
@@ -152,7 +152,7 @@ export function ProspectsList() {
       const { data: buyerJourney } = await supabase
         .from('buyer_journey_progress')
         .select('buyer_id')
-        .eq('buyer_id', existingUser.id)
+        .eq('buyer_id', existingUser.userId)
         .maybeSingle();
 
       if (!buyerJourney) {
@@ -161,7 +161,7 @@ export function ProspectsList() {
       }
 
       // All checks passed, open the progress modal
-      setSelectedBuyer({ id: existingUser.id, name: prospect.full_name });
+      setSelectedBuyer({ id: existingUser.userId, name: prospect.full_name });
       setShowProgressModal(true);
     } catch (error) {
       console.error('Error checking buyer status:', error);

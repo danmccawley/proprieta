@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
+import { lookupUserByEmail } from '../../lib/userLifecycle';
 import {
   X,
   Mail,
@@ -11,7 +12,6 @@ import {
   XCircle,
   Clock,
   Trash2,
-  Link as LinkIcon,
   Copy,
   AlertCircle
 } from 'lucide-react';
@@ -77,17 +77,10 @@ export function ServiceProviderInvitations() {
     setSuccess('');
 
     try {
-      const { data: authUsers } = await supabase.auth.admin.listUsers();
-      const existingUser = authUsers?.users.find(u => u.email === formData.email);
+      const existingUser = await lookupUserByEmail(formData.email);
 
-      if (existingUser) {
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('id, user_type')
-          .eq('id', existingUser.id)
-          .maybeSingle();
-
-        if (profile?.user_type === 'service_provider') {
+      if (existingUser.exists) {
+        if (existingUser.role === 'service_provider') {
           setError('This user is already a service provider on the platform.');
           return;
         }

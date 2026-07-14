@@ -1,19 +1,10 @@
 import { createClient } from '@supabase/supabase-js';
 import { config } from '../config';
 
-console.log('[SUPABASE] Initializing Supabase client...');
-
 const supabaseUrl = config.supabase.url;
 const supabaseAnonKey = config.supabase.anonKey;
 
-console.log('[SUPABASE] Config:', {
-  url: supabaseUrl,
-  hasKey: !!supabaseAnonKey,
-  keyLength: supabaseAnonKey?.length
-});
-
 if (!supabaseUrl || !supabaseAnonKey) {
-  console.error('[SUPABASE] ❌ Missing Supabase configuration');
   throw new Error('Supabase configuration is missing. Please check your configuration.');
 }
 
@@ -33,20 +24,7 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   }
 });
 
-console.log('[SUPABASE] ✅ Client created successfully');
-
-// Test connection
-supabase.auth.getSession().then(({ data, error }) => {
-  if (error) {
-    console.error('[SUPABASE] ❌ Connection test failed:', error);
-  } else {
-    console.log('[SUPABASE] ✅ Connection test successful');
-  }
-}).catch(err => {
-  console.error('[SUPABASE] ❌ Connection test error:', err);
-});
-
-export type UserType = 'buyer' | 'seller' | 'renter' | 'property_owner' | 'agent' | 'service_provider' | 'mortgage_lender' | 'brokerage' | 'managed_user';
+export type UserType = 'admin' | 'buyer' | 'seller' | 'renter' | 'property_owner' | 'agent' | 'service_provider' | 'mortgage_lender' | 'brokerage' | 'managed_user';
 
 export type Profile = {
   id: string;

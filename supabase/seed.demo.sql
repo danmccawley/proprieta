@@ -1,0 +1,2 @@
+-- Optional local demonstration data belongs here and is never executed automatically.
+-- Keep production-like sandboxes empty by default.

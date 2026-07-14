@@ -1,0 +1,3 @@
+-- Intentionally empty.
+-- A fresh sandbox contains schema and canonical capabilities only. Business records
+-- must be created through the product or isolated automated-test factories.
