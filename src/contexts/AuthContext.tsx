@@ -1,7 +1,6 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { User } from '@supabase/supabase-js';
 import { supabase, Profile } from '../lib/supabase';
-import { getEdgeFunctionUrl } from '../config';
 
 type AuthContextType = {
   user: User | null;
@@ -117,27 +116,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = async (email: string, password: string) => {
     try {
-      console.log('[AUTH] Attempting sign in for:', email);
-      console.log('[AUTH] Supabase URL:', supabase.supabaseUrl);
-
-      const { data, error } = await supabase.auth.signInWithPassword({
+      const { error } = await supabase.auth.signInWithPassword({
         email,
         password,
       });
 
-      console.log('[AUTH] Sign in response:', { data, error });
-
       if (error) {
-        console.error('[AUTH] Sign in error:', error);
         throw error;
       }
 
-      console.log('[AUTH] Sign in successful, tracking login...');
       trackLogin().catch(err => {
         console.error('Failed to track login (non-critical):', err);
       });
     } catch (err) {
-      console.error('[AUTH] Sign in caught error:', err);
       throw err;
     }
   };

@@ -9,6 +9,7 @@ const ROLES = new Set([
 type AdminPermissions = {
   role_name: string;
   can_view_users: boolean;
+  can_create_users: boolean;
   can_suspend_users: boolean;
   can_delete_users: boolean;
 };
@@ -80,7 +81,7 @@ Deno.serve(async (req: Request) => {
   if (adminRecord?.role_id) {
     const { data: roleRecord, error: roleLookupError } = await adminClient
       .from('admin_roles')
-      .select('role_name,can_view_users,can_suspend_users,can_delete_users')
+      .select('role_name,can_view_users,can_create_users,can_suspend_users,can_delete_users')
       .eq('id', adminRecord.role_id)
       .maybeSingle();
     if (roleLookupError) {
@@ -123,7 +124,7 @@ Deno.serve(async (req: Request) => {
       return json(req, { error: 'A valid email and full name are required' }, 400);
     }
     if (typeof role !== 'string' || !ROLES.has(role)) return json(req, { error: 'Invalid role' }, 400);
-    const canCreate = Boolean(adminPermissions?.can_view_users) || (isAgent && role === 'managed_user');
+    const canCreate = Boolean(adminPermissions?.can_create_users) || (isAgent && role === 'managed_user');
     if (!canCreate) return json(req, { error: 'You are not allowed to create this user type' }, 403);
     if (role === 'admin' && adminPermissions?.role_name !== 'superadmin') {
       return json(req, { error: 'Only a superadmin can create administrators' }, 403);

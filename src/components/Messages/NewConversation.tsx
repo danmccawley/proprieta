@@ -139,11 +139,6 @@ export function NewConversation() {
 
     setCreating(true);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      console.log('Current session:', session);
-      console.log('Session user:', session?.user);
-      console.log('Access token present:', !!session?.access_token);
-
       const { data: conversationData, error: conversationError } = await supabase
         .from('conversations')
         .insert({

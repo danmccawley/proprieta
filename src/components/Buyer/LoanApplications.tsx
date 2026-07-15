@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { ArrowLeft, FileText, Clock, DollarSign, Home, Calendar, Upload, AlertCircle, CheckCircle, Send, Trash2, Download } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { getStorageObjectPath } from '../../lib/storage';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNavigate } from '../Navigation/Router';
 
@@ -186,7 +187,6 @@ export function LoanApplications() {
   };
 
   const handleFileUpload = async (appId: string, field: string, file: File) => {
-    console.log('Starting file upload:', { appId, field, fileName: file.name, fileSize: file.size });
     setUploading((prev) => ({ ...prev, [field]: true }));
 
     try {
@@ -201,8 +201,6 @@ export function LoanApplications() {
       const fileExt = file.name.split('.').pop();
       const fileName = `${user!.id}/${appId}/${field}-${Date.now()}.${fileExt}`;
 
-      console.log('Uploading to:', fileName);
-
       const { data: uploadData, error: uploadError } = await supabase.storage
         .from('agent-documents')
         .upload(fileName, file, {
@@ -215,25 +213,15 @@ export function LoanApplications() {
         throw uploadError;
       }
 
-      console.log('Upload successful:', uploadData);
-
-      const { data: urlData } = supabase.storage
-        .from('agent-documents')
-        .getPublicUrl(fileName);
-
-      console.log('Public URL:', urlData.publicUrl);
-
       const { error: updateError } = await supabase
         .from('loan_applications')
-        .update({ [field]: urlData.publicUrl })
+        .update({ [field]: uploadData?.path || fileName })
         .eq('id', appId);
 
       if (updateError) {
         console.error('Database update error:', updateError);
         throw updateError;
       }
-
-      console.log('Database updated successfully');
 
       // Reload the selected application details
       if (selectedApp && selectedApp.id === appId) {
@@ -303,19 +291,13 @@ export function LoanApplications() {
     setUploading((prev) => ({ ...prev, [field]: true }));
 
     try {
-      const url = new URL(fileUrl);
-      const pathMatch = url.pathname.match(/\/agent-documents\/(.+)$/);
+      const filePath = getStorageObjectPath('agent-documents', fileUrl);
+      const { error: deleteError } = await supabase.storage
+        .from('agent-documents')
+        .remove([filePath]);
 
-      if (pathMatch) {
-        const filePath = pathMatch[1];
-
-        const { error: deleteError } = await supabase.storage
-          .from('agent-documents')
-          .remove([filePath]);
-
-        if (deleteError) {
-          console.error('Storage delete error:', deleteError);
-        }
+      if (deleteError) {
+        console.error('Storage delete error:', deleteError);
       }
 
       const { error: updateError } = await supabase

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { FileText, Send, CheckCircle, Clock, XCircle, Download, Eye, ArrowLeft, Trash2, Ban, ZoomIn, ZoomOut } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { createPrivateObjectUrl } from '../../lib/storage';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNavigate } from '../Navigation/Router';
 import { PDFFieldPlacer } from '../Documents/PDFFieldPlacer';
@@ -419,11 +420,11 @@ export function RentalAgreementManager() {
     }
 
     try {
-      const { data } = supabase.storage
-        .from('agent-documents')
-        .getPublicUrl(request.signed_document_url);
-
-      setSignedDocUrl(data.publicUrl);
+      const signedUrl = await createPrivateObjectUrl(
+        'agent-documents',
+        request.signed_document_url,
+      );
+      setSignedDocUrl(signedUrl);
       setViewingSignedDoc(true);
     } catch (err: any) {
       console.error('Error viewing signed document:', err);
@@ -437,21 +438,12 @@ export function RentalAgreementManager() {
       return;
     }
 
-    console.log('Attempting to download signed document from:', request.signed_document_url);
-
     try {
-      const { data, error } = await supabase.storage
-        .from('agent-documents')
-        .createSignedUrl(request.signed_document_url, 31536000);
-
-      if (error) {
-        console.error('Error creating signed URL:', error);
-        throw error;
-      }
-
-      console.log('Signed URL created, fetching file...');
-
-      const response = await fetch(data.signedUrl);
+      const signedUrl = await createPrivateObjectUrl(
+        'agent-documents',
+        request.signed_document_url,
+      );
+      const response = await fetch(signedUrl);
       if (!response.ok) {
         throw new Error(`Failed to fetch: ${response.status} ${response.statusText}`);
       }

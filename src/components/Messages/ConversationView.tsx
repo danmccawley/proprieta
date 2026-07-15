@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { ArrowLeft, Send, Home as HomeIcon, Trash2, Paperclip, X, File, Download } from 'lucide-react';
 import { supabase, Message, Profile } from '../../lib/supabase';
+import { getStorageObjectPath } from '../../lib/storage';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNavigate } from '../Navigation/Router';
 
@@ -184,16 +185,12 @@ export function ConversationView({ conversationId }: ConversationViewProps) {
 
         if (uploadError) throw uploadError;
 
-        const { data: urlData } = supabase.storage
-          .from('message-attachments')
-          .getPublicUrl(fileName);
-
         const { error: attachmentError } = await supabase
           .from('message_attachments')
           .insert({
             message_id: messageId,
             file_name: file.name,
-            file_url: urlData.publicUrl,
+            file_url: fileName,
             file_size: file.size,
             file_type: file.type,
             uploaded_by: user!.id,
@@ -252,11 +249,7 @@ export function ConversationView({ conversationId }: ConversationViewProps) {
 
   const downloadAttachment = async (attachment: MessageAttachment) => {
     try {
-      const pathParts = attachment.file_url.split('/message-attachments/');
-      if (pathParts.length !== 2) {
-        throw new Error('Invalid file URL');
-      }
-      const filePath = pathParts[1];
+      const filePath = getStorageObjectPath('message-attachments', attachment.file_url);
 
       const { data, error } = await supabase.storage
         .from('message-attachments')

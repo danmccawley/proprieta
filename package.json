@@ -12,7 +12,9 @@
     "test": "npm run test:unit",
     "test:unit": "vitest run",
     "test:e2e": "playwright test",
-    "test:stakeholders": "playwright test tests/e2e/stakeholder-lifecycle.spec.ts"
+    "test:stakeholders": "playwright test tests/e2e/stakeholder-lifecycle.spec.ts",
+    "test:security": "playwright test tests/e2e/security-boundaries.spec.ts",
+    "test:acceptance": "playwright test tests/e2e"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.110.2",

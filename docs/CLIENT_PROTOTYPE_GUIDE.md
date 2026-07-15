@@ -10,7 +10,10 @@ This branch is a functional product prototype for workflow, dashboard, and archi
 - suspend, reactivate, and delete lifecycle controls;
 - a clean sandbox with no prefilled business data;
 - lifecycle audit events and workspace memberships;
-- automated stakeholder acceptance scripts.
+- automated stakeholder acceptance scripts;
+- protected role fields and a separate superadmin-only user-creation
+  permission;
+- participant-only messaging and private signed document links.
 
 The ten roles are administrator, brokerage, agent, managed user, buyer, seller, renter, property owner, service provider, and mortgage lender.
 
@@ -53,3 +56,9 @@ This prototype is not yet a production release. Before a real customer pilot:
 4. Configure real integration secrets in a non-production environment and test failure/retry behavior.
 5. Add production monitoring, backups, rate limits, privacy controls, and incident procedures.
 6. Complete legal review for payments, electronic signatures, lending, and personal data.
+
+The current branch is a rebuilt, verified foundation around the client's
+original application—not a from-scratch replacement of every legacy feature.
+The original dashboards and feature modules remain available for client
+workflow/design feedback while security and type-quality debt is removed in
+bounded vertical slices.

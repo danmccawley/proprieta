@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { FileText, Send, Check, X as XIcon, Clock, Calendar, User, Hash, Eye, History, AlertCircle, Plus, Download, PenTool, Trash2, RefreshCw } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { createPrivateObjectUrl, getStorageObjectPath } from '../../lib/storage';
 import { useAuth } from '../../contexts/AuthContext';
 import SendSignatureRequest from './SendSignatureRequest';
 import { PDFSignatureViewer } from '../Documents/PDFSignatureViewer';
@@ -191,10 +192,12 @@ export default function SignaturesManagement() {
       ? signature.signed_document_url
       : signature.document.storage_path;
 
-    const { data } = supabase.storage
-      .from('agent-documents')
-      .getPublicUrl(storagePath);
-    window.open(data.publicUrl, '_blank');
+    try {
+      const signedUrl = await createPrivateObjectUrl('agent-documents', storagePath);
+      window.open(signedUrl, '_blank', 'noopener,noreferrer');
+    } catch (err: any) {
+      alert('Failed to open document: ' + (err.message || 'Unknown error'));
+    }
   }
 
   async function handleDeleteSignature(signature: SignatureRequest) {
@@ -217,7 +220,7 @@ export default function SignaturesManagement() {
       if (signature.signed_document_url) {
         await supabase.storage
           .from('agent-documents')
-          .remove([signature.signed_document_url]);
+          .remove([getStorageObjectPath('agent-documents', signature.signed_document_url)]);
       }
 
       alert('Signature request deleted successfully');

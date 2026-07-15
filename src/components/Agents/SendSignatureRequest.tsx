@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { X, FileText, Users, Upload, AlertCircle, Calendar, MousePointer } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { createPrivateObjectUrl } from '../../lib/storage';
 import { useAuth } from '../../contexts/AuthContext';
 import { PDFFieldPlacer } from '../Documents/PDFFieldPlacer';
 
@@ -51,6 +52,7 @@ export default function SendSignatureRequest({
 
   const [uploadMode, setUploadMode] = useState(false);
   const [showFieldPlacer, setShowFieldPlacer] = useState(false);
+  const [documentPreviewUrl, setDocumentPreviewUrl] = useState('');
   const [signatureBoxes, setSignatureBoxes] = useState<any[]>([]);
   const [senderName, setSenderName] = useState('');
 
@@ -180,6 +182,19 @@ export default function SendSignatureRequest({
       setError(err.message);
     } finally {
       setUploadingDocument(false);
+    }
+  }
+
+  async function handleOpenFieldPlacer() {
+    const document = documents.find((candidate) => candidate.id === formData.document_id);
+    if (!document) return;
+
+    try {
+      const signedUrl = await createPrivateObjectUrl('agent-documents', document.file_url);
+      setDocumentPreviewUrl(signedUrl);
+      setShowFieldPlacer(true);
+    } catch (err: any) {
+      setError(err.message || 'Unable to open the private document');
     }
   }
 
@@ -324,7 +339,7 @@ export default function SendSignatureRequest({
                   {formData.document_id && (
                     <button
                       type="button"
-                      onClick={() => setShowFieldPlacer(true)}
+                      onClick={handleOpenFieldPlacer}
                       className="text-sm text-green-600 hover:text-green-700 font-medium flex items-center gap-2"
                     >
                       <MousePointer size={16} />
@@ -455,19 +470,21 @@ export default function SendSignatureRequest({
         </form>
       </div>
 
-      {showFieldPlacer && formData.document_id && formData.signer_id && (
+      {showFieldPlacer && documentPreviewUrl && formData.document_id && formData.signer_id && (
         <PDFFieldPlacer
-          pdfUrl={`${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/agent-documents/${
-            documents.find(d => d.id === formData.document_id)?.file_url
-          }`}
+          pdfUrl={documentPreviewUrl}
           documentName={documents.find(d => d.id === formData.document_id)?.title || 'Document'}
           signerName={clients.find(c => c.id === formData.signer_id)?.full_name || 'Signer'}
           senderName={senderName}
           onComplete={(boxes) => {
             setSignatureBoxes(boxes);
             setShowFieldPlacer(false);
+            setDocumentPreviewUrl('');
           }}
-          onCancel={() => setShowFieldPlacer(false)}
+          onCancel={() => {
+            setShowFieldPlacer(false);
+            setDocumentPreviewUrl('');
+          }}
         />
       )}
     </div>

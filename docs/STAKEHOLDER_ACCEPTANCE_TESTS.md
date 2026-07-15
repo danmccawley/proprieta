@@ -2,6 +2,12 @@
 
 The executable lifecycle test is `tests/e2e/stakeholder-lifecycle.spec.ts`. It is designed to create every role, sign in as each user, verify the shared empty-state contract, sign out, delete the users, and confirm that deleted accounts cannot sign in.
 
+The executable negative security test is
+tests/e2e/security-boundaries.spec.ts. It verifies that a viewer administrator
+cannot create users, a user cannot promote their own profile, messages are
+isolated from nonparticipants, conversation ownership is immutable to ordinary
+users, and private documents require signed URLs.
+
 Current automated assertions cover profile role, workspace membership, empty properties/conversations/documents, login, logout, suspension, blocked login while suspended, reactivation, restored login, deletion, and rejected login after deletion. Dashboard fingerprints, role-specific feature records, and cross-workspace negative cases remain target coverage and must not be reported as automated until those assertions are added.
 
 ## Required environment
@@ -20,6 +26,8 @@ Run:
 ```text
 npm run test:unit
 npm run test:stakeholders
+npm run test:security
+npm run test:acceptance
 ```
 
 ## Target lifecycle acceptance for every role
@@ -83,3 +91,14 @@ Owner publishes a rental; renter views and applies; owner approves and creates t
 - Cross-workspace negative tests return zero rows or an authorization error.
 - `npm audit` reports zero known vulnerabilities.
 - Production build succeeds.
+
+## Latest local result
+
+On 2026-07-15, a final clean sandbox replay passed 19 unit tests and all 15
+acceptance tests using one worker. The acceptance suite is intentionally
+serialized because it performs destructive identity lifecycle operations
+against one disposable administrator.
+
+The lifecycle and boundary tests are release gates that pass today. The four
+golden workflows and full cross-workspace module coverage remain target gates
+and must not yet be reported as automated.

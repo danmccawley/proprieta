@@ -11,6 +11,13 @@
 - Admin creation UI for every role.
 - Managed-user creation without changing the agent's browser session.
 - Unit and all-role lifecycle test scripts.
+- Dedicated negative tests for administrator privilege, profile role integrity,
+  conversation isolation, conversation ownership, and private document access.
+- Messaging RLS that limits conversations, participants, messages, and
+  attachments to their creator/participants.
+- Private agent-documents storage with short-lived signed URL access.
+- A distinct can_create_users permission; user visibility no longer grants
+  user-creation authority.
 - Exact current Supabase, Vite, React plugin, and jsPDF dependency pins with a zero-vulnerability audit.
 - Explicit prototype mode with no hardcoded production service fallbacks.
 
@@ -36,7 +43,7 @@ Before deployment:
 4. Configure `SITE_URL` and/or comma-separated `ALLOWED_ORIGINS` for the Edge Function.
 5. Deploy `admin-users` with authenticated invocation enabled.
 6. Confirm the service-role/secret key exists only in Supabase Function secrets.
-7. Run `npm run test:stakeholders` against the disposable project.
+7. Run npm run test:acceptance against the disposable project.
 8. Inspect the Supabase Security Advisor and RLS tests before promoting the migration.
 
 Supabase now requires explicit Data API grants for newly created tables on new projects. The foundation migration includes intentional grants and RLS policies instead of relying on older project defaults.
@@ -51,7 +58,37 @@ This migration secures the new identity tables. The legacy business tables do no
 4. Run positive and negative RLS tests per module.
 5. Remove obsolete policies only after parity is proven.
 
-Recommended module order: relationships and invitations; listings; transactions/offers; documents/messages; calendars; lending; service jobs; rentals/property management.
+Recommended module order: relationships and invitations; listings;
+transactions/offers; calendars; lending; service jobs; rentals/property
+management. Messaging and the agent-documents bucket received their first
+containment pass in this slice, but the broader documents module still needs a
+table-by-table review.
+
+## Verified rebuild status (2026-07-15)
+
+Passed on a freshly reset local Supabase sandbox:
+
+- all migrations replayed from zero, including the containment migration;
+- 19 of 19 unit and migration-contract tests;
+- 15 of 15 serialized acceptance tests;
+- all ten role create/login/empty-state/logout/suspend/reactivate/delete flows;
+- four negative security scenarios;
+- the admin-users Edge Function Deno type check;
+- the Vite production build;
+- production dependency audit with zero known vulnerabilities;
+- git diff --check.
+
+Known legacy gates still open:
+
+- the repository-wide TypeScript check and ESLint baseline fail across older,
+  untouched feature modules;
+- the local database advisor reports 109 mutable-search-path warnings and 19
+  permissive-policy warnings inherited from legacy migrations;
+- the four golden cross-role business workflows are not yet automated;
+- legacy business tables are not yet comprehensively workspace-isolated.
+
+These items are next-slice work and prevent describing the entire original
+platform as production-ready.
 
 ## User deletion semantics
 
@@ -62,7 +99,7 @@ The function bans a user before deletion so new sign-ins and refreshes are block
 ```text
 npm ci
 npm run test:unit
-npx deno check --node-modules-dir=none supabase/functions/admin-users/index.ts
+npx deno check --node-modules-dir=auto supabase/functions/admin-users/index.ts
 npm run build
 npm audit
 ```
@@ -75,4 +112,5 @@ npx supabase db reset --local
 npx supabase db lint --local --schema public --level warning
 ```
 
-Then provide the test-only environment variables documented in `docs/STAKEHOLDER_ACCEPTANCE_TESTS.md` and run `npm run test:stakeholders`.
+Then provide the test-only environment variables documented in
+docs/STAKEHOLDER_ACCEPTANCE_TESTS.md and run npm run test:acceptance.
