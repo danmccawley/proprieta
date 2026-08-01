@@ -1,287 +1,205 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import {
+  createServiceClient,
+  RequestAuthError,
+  requireAuthenticatedUser,
+} from "../_shared/auth.ts";
+import { escapeHtml } from "../_shared/html.ts";
+import { badRequest, missingStringFields } from "../_shared/http-validation.ts";
+import { buildHashUrl, normalizeSiteUrl } from "../_shared/notification-links.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
+  "Access-Control-Allow-Headers":
+    "Content-Type, Authorization, X-Client-Info, Apikey",
 };
 
-interface TeamInvitationEmailRequest {
-  inviteeEmail: string;
-  inviteeName: string;
-  inviterName: string;
-  teamName: string;
-  teamDescription?: string;
-  appUrl?: string;
+type TeamInvitationEmailRequest = {
+  invitationId: string;
+};
+
+type TeamInvitationRecord = {
+  id: string;
+  inviter_id: string;
+  invitee_email: string;
+  invitee_name: string;
+  team: {
+    name: string;
+    description: string | null;
+  } | null;
+};
+
+function jsonResponse(
+  body: Record<string, unknown>,
+  status: number,
+): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
 }
 
-Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") {
-    return new Response(null, {
-      status: 200,
-      headers: corsHeaders,
-    });
+Deno.serve(async (request: Request) => {
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 200, headers: corsHeaders });
   }
 
+  let invitationId: string | undefined;
+
   try {
-    const {
-      inviteeEmail,
-      inviteeName,
-      inviterName,
-      teamName,
-      teamDescription,
-      appUrl: clientAppUrl
-    }: TeamInvitationEmailRequest = await req.json();
+    const auth = await requireAuthenticatedUser(request);
+    const body: TeamInvitationEmailRequest = await request.json();
+    invitationId = body.invitationId;
+    const missingFields = missingStringFields({ invitationId });
 
-    const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY');
-
-    if (!RESEND_API_KEY) {
-      throw new Error('RESEND_API_KEY is not configured');
+    if (missingFields.length > 0) {
+      return badRequest(
+        `Missing required fields: ${missingFields.join(", ")}`,
+        corsHeaders,
+        { success: false },
+      );
     }
 
-    const appUrl = clientAppUrl || Deno.env.get('APP_URL') || 'https://bolt.new/~/sb1-gmtxjbe6';
-    const dashboardUrl = `${appUrl}#/dashboard`;
+    const { data, error } = await auth.client
+      .from("team_invitations")
+      .select("id,inviter_id,invitee_email,invitee_name,team:teams(name,description)")
+      .eq("id", invitationId)
+      .single();
 
-    console.log('Sending team invitation email to:', inviteeEmail);
+    if (error || !data) {
+      return jsonResponse(
+        {
+          success: false,
+          error: "Team invitation not found or not accessible.",
+        },
+        404,
+      );
+    }
 
-    const emailHtml = `
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <meta charset="utf-8">
-          <style>
-            body {
-              font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-              line-height: 1.6;
-              color: #333;
-              margin: 0;
-              padding: 0;
-              background-color: #f5f5f5;
-            }
-            .container {
-              max-width: 600px;
-              margin: 0 auto;
-              background-color: #ffffff;
-              border-radius: 8px;
-              overflow: hidden;
-              box-shadow: 0 2px 8px rgba(0,0,0,0.1);
-            }
-            .header {
-              background: linear-gradient(135deg, #2563eb 0%, #1e40af 100%);
-              color: white;
-              padding: 40px 30px;
-              text-align: center;
-            }
-            .header h1 {
-              margin: 0;
-              font-size: 28px;
-              font-weight: 700;
-            }
-            .header p {
-              margin: 8px 0 0 0;
-              font-size: 16px;
-              opacity: 0.95;
-            }
-            .content {
-              padding: 40px 30px;
-            }
-            .content p {
-              margin: 0 0 16px 0;
-              color: #374151;
-              font-size: 16px;
-            }
-            .greeting {
-              font-size: 18px;
-              font-weight: 500;
-              color: #111827;
-            }
-            .team-box {
-              background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
-              border-left: 4px solid #2563eb;
-              padding: 20px;
-              margin: 24px 0;
-              border-radius: 6px;
-            }
-            .team-name {
-              font-size: 24px;
-              font-weight: 700;
-              color: #1e40af;
-              margin: 0 0 8px 0;
-            }
-            .team-description {
-              color: #1e40af;
-              margin: 0;
-              font-size: 15px;
-            }
-            .button-container {
-              text-align: center;
-              margin: 30px 0;
-            }
-            .button {
-              display: inline-block;
-              background: #2563eb;
-              color: white !important;
-              padding: 16px 40px;
-              text-decoration: none;
-              border-radius: 8px;
-              font-weight: 600;
-              font-size: 16px;
-              box-shadow: 0 4px 6px rgba(37, 99, 235, 0.2);
-              transition: all 0.2s;
-            }
-            .button:hover {
-              background: #1e40af;
-              box-shadow: 0 6px 8px rgba(37, 99, 235, 0.3);
-            }
-            .info-section {
-              background: #f9fafb;
-              padding: 20px;
-              border-radius: 6px;
-              margin: 24px 0;
-            }
-            .info-section h3 {
-              margin: 0 0 12px 0;
-              font-size: 16px;
-              font-weight: 600;
-              color: #111827;
-            }
-            .info-section ul {
-              margin: 0;
-              padding-left: 20px;
-              color: #4b5563;
-            }
-            .info-section li {
-              margin-bottom: 8px;
-            }
-            .url-box {
-              background: #f3f4f6;
-              padding: 12px;
-              border-radius: 4px;
-              word-break: break-all;
-              font-size: 13px;
-              color: #6b7280;
-              margin: 16px 0;
-              border: 1px solid #e5e7eb;
-            }
-            .footer {
-              text-align: center;
-              padding: 24px 30px;
-              color: #6b7280;
-              font-size: 14px;
-              background-color: #f9fafb;
-              border-top: 1px solid #e5e7eb;
-            }
-            .footer p {
-              margin: 8px 0;
-            }
-            .small-text {
-              font-size: 13px;
-              color: #6b7280;
-            }
-          </style>
-        </head>
-        <body>
-          <div class="container">
-            <div class="header">
-              <h1>Team Invitation</h1>
-              <p>Join your team on Proprieta</p>
-            </div>
-            <div class="content">
-              <p class="greeting">Hello ${inviteeName},</p>
+    const invitation = data as unknown as TeamInvitationRecord;
+    if (invitation.inviter_id !== auth.user.id) {
+      return jsonResponse(
+        { success: false, error: "You cannot send this team invitation." },
+        403,
+      );
+    }
 
-              <p><strong>${inviterName}</strong> has invited you to join their team on Proprieta.</p>
+    const { data: inviter } = await auth.client
+      .from("profiles")
+      .select("full_name")
+      .eq("id", auth.user.id)
+      .maybeSingle();
 
-              <div class="team-box">
-                <h2 class="team-name">${teamName}</h2>
-                ${teamDescription ? `<p class="team-description">${teamDescription}</p>` : ''}
-              </div>
+    const resendApiKey = Deno.env.get("RESEND_API_KEY");
+    const configuredSiteUrl = Deno.env.get("SITE_URL") ||
+      Deno.env.get("APP_URL");
+    if (!resendApiKey) throw new Error("RESEND_API_KEY is not configured.");
+    if (!configuredSiteUrl) throw new Error("SITE_URL is not configured.");
+    if (!invitation.team) throw new Error("The invited team no longer exists.");
 
-              <div class="info-section">
-                <h3>What is a Proprieta Team?</h3>
-                <ul>
-                  <li>Collaborate with other agents in your brokerage or office</li>
-                  <li>Share clients, listings, and resources seamlessly</li>
-                  <li>Coordinate showings and manage transactions together</li>
-                  <li>Stay organized with shared calendars and documents</li>
-                </ul>
-              </div>
+    const siteUrl = normalizeSiteUrl(configuredSiteUrl);
+    const dashboardUrl = buildHashUrl(siteUrl, "/dashboard", {
+      section: "teams",
+    });
+    const inviterName = inviter?.full_name || "A team member";
+    const teamDescription = invitation.team.description
+      ? `<p style="margin:8px 0 0">${escapeHtml(invitation.team.description)}</p>`
+      : "";
 
-              <p>Click the button below to accept this invitation and join the team:</p>
+    const emailHtml = `<!doctype html>
+<html>
+  <body style="margin:0;background:#f5f5f5;font-family:Arial,sans-serif;color:#1f2937">
+    <div style="max-width:600px;margin:0 auto;background:#fff">
+      <div style="background:#1d4ed8;color:#fff;padding:36px 28px;text-align:center">
+        <h1 style="margin:0">Team invitation</h1>
+      </div>
+      <div style="padding:36px 28px">
+        <p>Hello ${escapeHtml(invitation.invitee_name)},</p>
+        <p><strong>${escapeHtml(inviterName)}</strong> invited you to join their team on Proprieta.</p>
+        <div style="background:#eff6ff;border-left:4px solid #2563eb;padding:18px;margin:24px 0;border-radius:4px">
+          <h2 style="margin:0;color:#1e40af">${escapeHtml(invitation.team.name)}</h2>
+          ${teamDescription}
+        </div>
+        <p style="text-align:center;margin:30px 0">
+          <a href="${escapeHtml(dashboardUrl)}" style="display:inline-block;background:#2563eb;color:#fff;padding:14px 28px;border-radius:6px;text-decoration:none;font-weight:700">View invitation</a>
+        </p>
+        <p style="font-size:13px;color:#6b7280">Sign in with ${escapeHtml(invitation.invitee_email)}. The link opens the Teams section, where you can accept or decline.</p>
+        <p style="font-size:13px;word-break:break-all;background:#f3f4f6;padding:12px;border-radius:4px">${escapeHtml(dashboardUrl)}</p>
+      </div>
+    </div>
+  </body>
+</html>`;
 
-              <div class="button-container">
-                <a href="${dashboardUrl}" class="button">View Invitation</a>
-              </div>
-
-              <p class="small-text">Or copy and paste this link into your browser:</p>
-              <div class="url-box">${dashboardUrl}</div>
-
-              <p class="small-text" style="margin-top: 30px;">
-                <strong>Note:</strong> You'll need to log in to your Proprieta account to accept this invitation.
-                If you don't have an account yet, you'll need to create one using this email address (<strong>${inviteeEmail}</strong>).
-              </p>
-            </div>
-            <div class="footer">
-              <p>&copy; ${new Date().getFullYear()} Proprieta. All rights reserved.</p>
-              <p style="font-size: 12px;">If you didn't expect this invitation, you can safely ignore this email.</p>
-            </div>
-          </div>
-        </body>
-      </html>
-    `;
-
-    console.log('Sending team invitation email via Resend');
-
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
+    const resendResponse = await fetch("https://api.resend.com/emails", {
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${RESEND_API_KEY}`,
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${resendApiKey}`,
       },
       body: JSON.stringify({
-        from: 'Proprieta Teams <noreply@proprieta.co>',
-        to: [inviteeEmail],
-        subject: `${inviterName} invited you to join ${teamName} on Proprieta`,
+        from: "Proprieta Teams <noreply@proprieta.co>",
+        to: [invitation.invitee_email],
+        subject:
+          `${inviterName} invited you to join ${invitation.team.name} on Proprieta`,
         html: emailHtml,
       }),
     });
+    const resendResult = await resendResponse.json();
 
-    const data = await res.json();
-
-    if (!res.ok) {
-      console.error('Resend API error:', data);
-      throw new Error(data.message || 'Failed to send email via Resend');
+    if (!resendResponse.ok) {
+      throw new Error(resendResult.message || "Resend rejected the email.");
     }
 
-    console.log('Team invitation email sent successfully via Resend:', data);
+    await createServiceClient()
+      .from("team_invitations")
+      .update({
+        delivery_status: "sent",
+        email_sent_at: new Date().toISOString(),
+        email_provider_id: resendResult.id ?? null,
+        delivery_error: null,
+      })
+      .eq("id", invitation.id);
 
-    return new Response(
-      JSON.stringify({
+    return jsonResponse(
+      {
         success: true,
-        message: 'Team invitation email sent successfully',
-        emailId: data.id,
-      }),
-      {
-        status: 200,
-        headers: {
-          ...corsHeaders,
-          'Content-Type': 'application/json',
-        },
-      }
+        invitationId: invitation.id,
+        emailId: resendResult.id,
+      },
+      200,
     );
-  } catch (error: any) {
-    console.error('Error sending team invitation email:', error);
-    return new Response(
-      JSON.stringify({
-        success: false,
-        error: error.message || 'Failed to send team invitation email',
-      }),
-      {
-        status: 500,
-        headers: {
-          ...corsHeaders,
-          'Content-Type': 'application/json',
-        },
+  } catch (error) {
+    console.error("Team invitation delivery failed:", error);
+
+    if (invitationId) {
+      try {
+        await createServiceClient()
+          .from("team_invitations")
+          .update({
+            delivery_status: "failed",
+            delivery_error: error instanceof Error
+              ? error.message.slice(0, 500)
+              : "Unknown delivery error",
+          })
+          .eq("id", invitationId);
+      } catch (auditError) {
+        console.error(
+          "Could not record team invitation delivery failure:",
+          auditError,
+        );
       }
+    }
+
+    const status = error instanceof RequestAuthError ? error.status : 500;
+    return jsonResponse(
+      {
+        success: false,
+        error: error instanceof Error
+          ? error.message
+          : "Failed to send team invitation email.",
+      },
+      status,
     );
   }
 });

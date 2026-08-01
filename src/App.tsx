@@ -108,6 +108,7 @@ import { AcceptBrokerageInvitation } from './components/Brokerage/AcceptBrokerag
 import { BrokeragePublicProfile } from './components/Brokerage/BrokeragePublicProfile';
 import { LenderPublicProfile } from './components/MortgageLender/LenderPublicProfile';
 import TicketReplyPage from './components/Support/TicketReplyPage';
+import { CalendarResponsePage } from './components/Calendar/CalendarResponsePage';
 
 function AuthPage() {
   const { currentRoute } = useRouter();
@@ -298,6 +299,7 @@ function AppContent() {
       '/features/service-provider',
       '/features/mortgage-lender',
       '/features/brokerage',
+      '/calendar-response',
     ];
 
     const isPublicRoute = publicRoutes.includes(currentRoute.path) ||
@@ -324,6 +326,10 @@ function AppContent() {
 
     if (currentRoute.path === '/auth' || currentRoute.path === '/signup') {
       return <AuthPage />;
+    }
+
+    if (currentRoute.path === '/calendar-response') {
+      return <CalendarResponsePage />;
     }
 
     if (currentRoute.path === '/dashboard') {

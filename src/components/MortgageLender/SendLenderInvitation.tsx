@@ -3,6 +3,7 @@ import { X, Mail, User } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
 import { lookupUserByEmail } from '../../lib/userLifecycle';
+import { invokeEdgeFunction } from '../../lib/invoke-edge-function';
 
 type SendLenderInvitationProps = {
   onClose: () => void;
@@ -119,47 +120,9 @@ export function SendLenderInvitation({
 
       if (inviteError) throw inviteError;
 
-      const { data: senderProfile } = await supabase
-        .from('profiles')
-        .select('full_name')
-        .eq('id', user.id)
-        .single();
-
-      const senderName = senderProfile?.full_name || 'Your Mortgage Lender';
-
-      try {
-        const appUrl = window.location.origin;
-
-        const emailResponse = await fetch(
-          `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/send-invitation-email`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
-            },
-            body: JSON.stringify({
-              invitationId: newInvitation.id,
-              email: formData.email,
-              inviteeName: formData.name || null,
-              agentName: senderName,
-              userType: 'buyer',
-              token: newInvitation.token,
-              message: formData.message || null,
-              appUrl,
-              senderType: 'lender',
-            }),
-          }
-        );
-
-        const emailResult = await emailResponse.json();
-
-        if (!emailResponse.ok) {
-          console.error('Failed to send email:', emailResult);
-        }
-      } catch (emailError) {
-        console.error('Error calling email function:', emailError);
-      }
+      await invokeEdgeFunction('send-invitation-email', {
+        invitationId: newInvitation.id,
+      });
 
       const { data: existingLead } = await supabase
         .from('lender_leads')

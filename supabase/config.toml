@@ -382,6 +382,23 @@ inspector_port = 8083
 # The Deno major version to use.
 deno_version = 2
 
+[functions.send-invitation-email]
+verify_jwt = true
+
+[functions.send-team-invitation-email]
+verify_jwt = true
+
+[functions.send-viewing-reschedule]
+verify_jwt = true
+
+[functions.send-calendar-event-notification]
+verify_jwt = true
+
+# Email recipients do not have to be signed in. This endpoint authenticates
+# every mutation with an expiring HMAC signature in the response URL.
+[functions.respond-calendar-event]
+verify_jwt = false
+
 # [edge_runtime.secrets]
 # secret_key = "env(SECRET_VALUE)"
 

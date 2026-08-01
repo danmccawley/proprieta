@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
 import { lookupUserByEmail } from '../../lib/userLifecycle';
+import { invokeEdgeFunction } from '../../lib/invoke-edge-function';
 import {
   X,
   Mail,
@@ -113,44 +114,9 @@ export function ServiceProviderInvitations() {
 
       if (inviteError) throw inviteError;
 
-      const { data: providerProfile } = await supabase
-        .from('service_provider_profiles')
-        .select('business_name, profiles:profiles(full_name)')
-        .eq('id', user.id)
-        .single();
-
-      const senderName = providerProfile?.business_name || (providerProfile?.profiles as any)?.full_name || 'A Service Provider';
-
-      try {
-        const appUrl = window.location.origin;
-
-        const emailResponse = await fetch(
-          `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/send-invitation-email`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
-            },
-            body: JSON.stringify({
-              invitationId: newInvitation.id,
-              email: formData.email,
-              inviteeName: formData.name || null,
-              agentName: senderName,
-              userType: 'service_provider',
-              token: newInvitation.token,
-              message: formData.message || null,
-              appUrl,
-            }),
-          }
-        );
-
-        if (!emailResponse.ok) {
-          console.error('Failed to send email');
-        }
-      } catch (emailError) {
-        console.error('Error calling email function:', emailError);
-      }
+      await invokeEdgeFunction('send-invitation-email', {
+        invitationId: newInvitation.id,
+      });
 
       setSuccess(`Invitation sent successfully to ${formData.email}!`);
       setFormData({ email: '', name: '', message: '' });

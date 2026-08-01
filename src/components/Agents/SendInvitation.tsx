@@ -3,6 +3,7 @@ import { X, Mail, UserPlus, Briefcase, User, Users, Wrench, Building, Home } fro
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
 import { lookupUserByEmail } from '../../lib/userLifecycle';
+import { invokeEdgeFunction } from '../../lib/invoke-edge-function';
 
 type SendInvitationProps = {
   onClose: () => void;
@@ -64,40 +65,26 @@ export function SendInvitation({
           }
 
           if (formData.userType === 'agent') {
-            setSuccess('This agent already has an account. Agent referral recorded!');
-            setTimeout(() => {
-              onInvitationSent();
-            }, 2000);
+            setError('Agent-to-agent referrals require a team or brokerage invitation.');
             return;
           }
 
           if (currentUserType === 'agent') {
-            const { data: existingRelationship } = await supabase
-              .from('agent_clients')
-              .select('*')
-              .eq('agent_id', user.id)
-              .eq('client_id', profile.id)
+            const { data: existingClient } = await supabase
+              .from('profiles')
+              .select('id, assigned_agent_id')
+              .eq('id', profile.id)
               .maybeSingle();
 
-            if (existingRelationship) {
+            if (existingClient?.assigned_agent_id === user.id) {
               setError('This user is already your client.');
               return;
             }
-
-            await supabase
-              .from('agent_clients')
-              .insert({
-                agent_id: user.id,
-                client_id: profile.id,
-                client_type: formData.userType,
-              });
           }
 
-          setSuccess('This user already has an account and has been added to your list!');
-          setTimeout(() => {
-            onInvitationSent();
-          }, 2000);
-          return;
+          // Existing users still receive and accept an invitation. The acceptance
+          // trigger assigns the client; silently writing agent_clients never worked
+          // because that table was removed.
         }
       }
 
@@ -118,6 +105,14 @@ export function SendInvitation({
       const { data: pendingInvitation } = await invitationCheckQuery.maybeSingle();
 
       if (pendingInvitation) {
+        if (pendingInvitation.delivery_status === 'failed') {
+          await invokeEdgeFunction('send-invitation-email', {
+            invitationId: pendingInvitation.id,
+          });
+          setSuccess(`Invitation email resent successfully to ${formData.email}.`);
+          setTimeout(onInvitationSent, 2000);
+          return;
+        }
         setError('You have already sent a pending invitation to this email address.');
         return;
       }
@@ -145,46 +140,9 @@ export function SendInvitation({
 
       if (inviteError) throw inviteError;
 
-      const { data: senderProfile } = await supabase
-        .from('profiles')
-        .select('full_name')
-        .eq('id', user.id)
-        .single();
-
-      const senderName = senderProfile?.full_name || 'Your Contact';
-
-      try {
-        const appUrl = window.location.origin;
-
-        const emailResponse = await fetch(
-          `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/send-invitation-email`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
-            },
-            body: JSON.stringify({
-              invitationId: newInvitation.id,
-              email: formData.email,
-              inviteeName: formData.name || null,
-              agentName: senderName,
-              userType: formData.userType,
-              token: newInvitation.token,
-              message: formData.message || null,
-              appUrl,
-            }),
-          }
-        );
-
-        const emailResult = await emailResponse.json();
-
-        if (!emailResponse.ok) {
-          console.error('Failed to send email:', emailResult);
-        }
-      } catch (emailError) {
-        console.error('Error calling email function:', emailError);
-      }
+      await invokeEdgeFunction('send-invitation-email', {
+        invitationId: newInvitation.id,
+      });
 
       setSuccess(`Invitation sent successfully to ${formData.email}! Click the link icon in the invitations list to open it.`);
 

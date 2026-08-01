@@ -1,16 +1,18 @@
 import { useState } from 'react';
 import { X, Calendar, Clock } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
-import { useAuth } from '../../contexts/AuthContext';
+import { invokeEdgeFunction } from '../../lib/invoke-edge-function';
 
 interface CalendarEvent {
   id: string;
   title: string;
   start_time: string;
   end_time: string;
-  location?: string;
-  requestor_email?: string;
-  requestor_name?: string;
+  status: string;
+  location?: string | null;
+  requestor_email?: string | null;
+  requestor_name?: string | null;
+  event_type?: string;
   property?: {
     address_line1: string;
     city: string;
@@ -25,7 +27,6 @@ interface RescheduleEventModalProps {
 }
 
 export function RescheduleEventModal({ event, onClose, onRescheduled }: RescheduleEventModalProps) {
-  const { user } = useAuth();
   const [loading, setLoading] = useState(false);
   const [newDate, setNewDate] = useState('');
   const [newStartTime, setNewStartTime] = useState('');
@@ -45,19 +46,6 @@ export function RescheduleEventModal({ event, onClose, onRescheduled }: Reschedu
         return;
       }
 
-      const oldStartDate = new Date(event.start_time);
-      const oldViewingDate = oldStartDate.toLocaleDateString('en-US', {
-        weekday: 'long',
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-      });
-      const oldViewingTime = oldStartDate.toLocaleTimeString('en-US', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true,
-      });
-
       const { error: updateError } = await supabase
         .from('calendar_events')
         .update({
@@ -74,61 +62,24 @@ export function RescheduleEventModal({ event, onClose, onRescheduled }: Reschedu
       if (updateError) throw updateError;
 
       if (event.requestor_email) {
-        const { data: profileData } = await supabase
-          .from('profiles')
-          .select('full_name, email, phone_number')
-          .eq('id', user?.id)
-          .single();
-
-        const newViewingDate = newStartDateTime.toLocaleDateString('en-US', {
-          weekday: 'long',
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric',
-        });
-        const newViewingTime = newStartDateTime.toLocaleTimeString('en-US', {
-          hour: '2-digit',
-          minute: '2-digit',
-          hour12: true,
-        });
-
-        const propertyAddress = event.property
-          ? `${event.property.address_line1}, ${event.property.city}, ${event.property.state}`
-          : event.location || 'Property Address';
-
-        const formatDateTimeForCalendar = (date: Date) => {
-          return date.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
-        };
-
-        const apiUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/send-viewing-reschedule`;
-        const response = await fetch(apiUrl, {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            visitorEmail: event.requestor_email,
-            visitorName: event.requestor_name || 'Valued Client',
-            propertyAddress: propertyAddress,
-            oldViewingDate: oldViewingDate,
-            oldViewingTime: oldViewingTime,
-            newViewingDate: newViewingDate,
-            newViewingTime: newViewingTime,
-            agentName: profileData?.full_name || 'Your Agent',
-            agentEmail: profileData?.email || undefined,
-            agentPhone: profileData?.phone_number || undefined,
+        try {
+          await invokeEdgeFunction('send-viewing-reschedule', {
             calendarEventId: event.id,
-            startDateTime: formatDateTimeForCalendar(newStartDateTime),
-            endDateTime: formatDateTimeForCalendar(newEndDateTime),
-          }),
-        });
-
-        const result = await response.json();
-        if (!response.ok) {
-          console.error('Failed to send reschedule email:', result);
-        } else {
-          console.log('Reschedule email sent successfully');
+          });
+        } catch (notificationError) {
+          await supabase
+            .from('calendar_events')
+            .update({
+              original_start_time: null,
+              original_end_time: null,
+              start_time: event.start_time,
+              end_time: event.end_time,
+              status: event.status,
+              reschedule_status: null,
+              reschedule_requested_at: null,
+            })
+            .eq('id', event.id);
+          throw notificationError;
         }
       }
 
@@ -146,7 +97,7 @@ export function RescheduleEventModal({ event, onClose, onRescheduled }: Reschedu
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
       <div className="bg-white rounded-lg shadow-xl max-w-md w-full">
         <div className="flex items-center justify-between p-6 border-b">
-          <h2 className="text-xl font-bold text-gray-800">Reschedule Viewing</h2>
+          <h2 className="text-xl font-bold text-gray-800">Reschedule {event.title}</h2>
           <button
             onClick={onClose}
             className="text-gray-400 hover:text-gray-600 transition"

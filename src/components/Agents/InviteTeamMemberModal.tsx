@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { X, Mail, Check, XCircle, Clock } from 'lucide-react';
 import { supabase, Team, TeamInvitation, Profile } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
+import { invokeEdgeFunction } from '../../lib/invoke-edge-function';
 
 type InviteTeamMemberModalProps = {
   team: Team;
@@ -85,26 +86,44 @@ export function InviteTeamMemberModal({ team, onClose, onSuccess }: InviteTeamMe
       // Check if there's already a pending invitation for this email
       const { data: existingInvitation } = await supabase
         .from('team_invitations')
-        .select('id')
+        .select('id, delivery_status')
         .eq('team_id', team.id)
         .eq('invitee_email', email.trim().toLowerCase())
         .eq('status', 'pending')
         .maybeSingle();
 
       if (existingInvitation) {
+        if (existingInvitation.delivery_status === 'failed') {
+          await invokeEdgeFunction('send-team-invitation-email', {
+            invitationId: existingInvitation.id,
+          });
+          setEmail('');
+          setName('');
+          await loadInvitations();
+          onSuccess();
+          return;
+        }
         setError('An invitation has already been sent to this email');
         setLoading(false);
         return;
       }
 
-      const { error: insertError } = await supabase.from('team_invitations').insert({
-        team_id: team.id,
-        inviter_id: user!.id,
-        invitee_email: email.trim().toLowerCase(),
-        invitee_name: name.trim(),
-      });
+      const { data: invitation, error: insertError } = await supabase
+        .from('team_invitations')
+        .insert({
+          team_id: team.id,
+          inviter_id: user!.id,
+          invitee_email: email.trim().toLowerCase(),
+          invitee_name: name.trim(),
+        })
+        .select('id')
+        .single();
 
       if (insertError) throw insertError;
+
+      await invokeEdgeFunction('send-team-invitation-email', {
+        invitationId: invitation.id,
+      });
 
       setEmail('');
       setName('');
@@ -243,6 +262,11 @@ export function InviteTeamMemberModal({ team, onClose, onSuccess }: InviteTeamMe
                         Invited by {invitation.inviter.full_name} on{' '}
                         {new Date(invitation.created_at).toLocaleDateString()}
                       </p>
+                      {(invitation as InvitationWithInviter & { delivery_status?: string }).delivery_status === 'failed' && (
+                        <p className="mt-1 text-xs font-medium text-red-600">
+                          Email delivery failed — submit this address again to retry.
+                        </p>
+                      )}
                     </div>
                     <div className="flex items-center gap-3">
                       <div className="flex items-center gap-2">

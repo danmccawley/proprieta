@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Calendar, Clock, MapPin, User, Mail, Phone, Check, X, AlertCircle, Edit2, Trash2 } from 'lucide-react';
+import { Calendar, Clock, MapPin, Check, X, AlertCircle, Edit2, Trash2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 
@@ -43,14 +43,6 @@ export function BuyerCalendar() {
     if (user) {
       loadEvents();
 
-      const urlParams = new URLSearchParams(window.location.search);
-      const action = urlParams.get('action');
-      const eventId = urlParams.get('eventId');
-
-      if (action && eventId) {
-        handleEmailAction(action, eventId);
-      }
-
       const channel = supabase
         .channel('buyer-calendar-events')
         .on(
@@ -92,18 +84,6 @@ export function BuyerCalendar() {
       console.error('Error loading calendar events:', err);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleEmailAction = async (action: string, eventId: string) => {
-    const event = events.find(e => e.id === eventId);
-    if (event) {
-      setSelectedEvent(event);
-      if (action === 'confirm') {
-        await handleConfirmReschedule(eventId);
-      } else if (action === 'decline') {
-        await handleDeclineReschedule(eventId);
-      }
     }
   };
 

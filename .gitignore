@@ -29,3 +29,5 @@ supabase/.temp/
 # Never publish generated environment/credential download pages.
 public/download-env.html
 CODEBASE_EXPORT.md
+
+.vercel

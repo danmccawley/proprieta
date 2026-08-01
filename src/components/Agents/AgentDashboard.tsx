@@ -44,8 +44,16 @@ export function AgentDashboard() {
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [invitations, setInvitations] = useState<any[]>([]);
   const [showClientsExpanded, setShowClientsExpanded] = useState(false);
-  const [activeSection, setActiveSection] = useState<'overview' | 'pipeline' | 'analytics' | 'teams' | 'calendar' | 'reviews' | 'services' | 'managed-accounts' | 'signatures'>('overview');
+  const [activeSection, setActiveSection] = useState<'overview' | 'pipeline' | 'analytics' | 'teams' | 'calendar' | 'reviews' | 'services' | 'managed-accounts' | 'signatures'>(
+    currentRoute.params?.section === 'teams' ? 'teams' : 'overview'
+  );
   const [showTutorial, setShowTutorial] = useState(false);
+
+  useEffect(() => {
+    if (currentRoute.params?.section === 'teams') {
+      setActiveSection('teams');
+    }
+  }, [currentRoute.params?.section]);
 
   useEffect(() => {
     if (user && profile) {

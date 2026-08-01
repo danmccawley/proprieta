@@ -1,166 +1,210 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import {
+  createServiceClient,
+  RequestAuthError,
+  requireAuthenticatedUser,
+} from "../_shared/auth.ts";
+import { escapeHtml } from "../_shared/html.ts";
+import { badRequest, missingStringFields } from "../_shared/http-validation.ts";
+import { buildHashUrl, normalizeSiteUrl } from "../_shared/notification-links.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
+  "Access-Control-Allow-Headers":
+    "Content-Type, Authorization, X-Client-Info, Apikey",
 };
 
-interface InvitationEmailRequest {
+type InvitationEmailRequest = {
   invitationId: string;
+};
+
+type InvitationRecord = {
+  id: string;
   email: string;
-  agentName: string;
-  userType: 'buyer' | 'seller';
+  invitee_name: string | null;
+  user_type: string;
   token: string;
-  message?: string;
-  appUrl?: string;
-  senderType?: 'agent' | 'lender' | 'property_owner' | 'service_provider';
+  message: string | null;
+  agent_id: string | null;
+  service_provider_id: string | null;
+  property_owner_id: string | null;
+  mortgage_lender_id: string | null;
+};
+
+function jsonResponse(
+  body: Record<string, unknown>,
+  status: number,
+): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
 }
 
-Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") {
-    return new Response(null, {
-      status: 200,
-      headers: corsHeaders,
-    });
+Deno.serve(async (request: Request) => {
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 200, headers: corsHeaders });
   }
 
+  let invitationId: string | undefined;
+
   try {
-    const { invitationId, email, agentName, userType, token, message, appUrl: clientAppUrl, senderType = 'agent' }: InvitationEmailRequest = await req.json();
+    const auth = await requireAuthenticatedUser(request);
+    const body: InvitationEmailRequest = await request.json();
+    invitationId = body.invitationId;
+    const missingFields = missingStringFields({ invitationId });
 
-    const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY');
-
-    if (!RESEND_API_KEY) {
-      throw new Error('RESEND_API_KEY is not configured');
+    if (missingFields.length > 0) {
+      return badRequest(
+        `Missing required fields: ${missingFields.join(", ")}`,
+        corsHeaders,
+        { success: false },
+      );
     }
 
-    const appUrl = clientAppUrl || Deno.env.get('APP_URL') || 'https://bolt.new/~/sb1-gmtxjbe6';
-    const invitationUrl = `${appUrl}?invitation=${token}`;
+    const { data, error } = await auth.client
+      .from("invitations")
+      .select(
+        "id,email,invitee_name,user_type,token,message,agent_id,service_provider_id,property_owner_id,mortgage_lender_id",
+      )
+      .eq("id", invitationId)
+      .single();
 
-    console.log('Creating invitation URL:', invitationUrl);
-    
-    // Determine the sender label based on sender type
-    const senderLabel = senderType === 'lender' ? 'mortgage lender' : 
-                       senderType === 'property_owner' ? 'property owner' : 
-                       senderType === 'service_provider' ? 'service provider' : 
-                       'agent';
-    
-    const emailHtml = `
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <meta charset="utf-8">
-          <style>
-            body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 0; background-color: #f5f5f5; }
-            .container { max-width: 600px; margin: 0 auto; background-color: #ffffff; }
-            .header { background: linear-gradient(135deg, #2563eb 0%, #1e40af 100%); color: white; padding: 40px 30px; text-align: center; }
-            .header h1 { margin: 0; font-size: 32px; font-weight: 700; }
-            .content { padding: 40px 30px; }
-            .content p { margin: 0 0 16px 0; color: #374151; }
-            .content p:first-of-type { font-size: 18px; font-weight: 500; }
-            .button-container { text-align: center; margin: 30px 0; }
-            .button { display: inline-block; background: #2563eb; color: white !important; padding: 14px 32px; text-decoration: none; border-radius: 6px; font-weight: 600; }
-            .message-box { background: #eff6ff; border-left: 4px solid #2563eb; padding: 16px; margin: 24px 0; border-radius: 4px; }
-            .message-box p { margin: 0; }
-            .message-box p + p { margin-top: 12px; }
-            .url-box { background: #f3f4f6; padding: 12px; border-radius: 4px; word-break: break-all; font-size: 13px; color: #6b7280; margin: 16px 0; }
-            .footer { text-align: center; padding: 24px 30px; color: #6b7280; font-size: 14px; background-color: #f9fafb; }
-            .footer p { margin: 8px 0; }
-            .small-text { font-size: 13px; color: #6b7280; }
-          </style>
-        </head>
-        <body>
-          <div class="container">
-            <div class="header">
-              <h1>You're Invited to Proprieta!</h1>
-            </div>
-            <div class="content">
-              <p>Hello,</p>
-              <p><strong>${agentName}</strong> has invited you to join Proprieta as a <strong>${userType}</strong>.</p>
-              
-              ${message ? `<div class="message-box"><p><strong>Personal message from your ${senderLabel}:</strong></p><p>${message}</p></div>` : ''}
-              
-              <p>Proprieta is a comprehensive real estate platform that connects you with professional ${senderType === 'lender' ? 'mortgage lenders' : 'agents'} to help you ${userType === 'buyer' ? 'find your perfect home' : 'sell your property'}.</p>
-              
-              <div class="button-container">
-                <a href="${invitationUrl}" class="button">Accept Invitation</a>
-              </div>
-              
-              <p class="small-text">Or copy and paste this link into your browser:</p>
-              <div class="url-box">${invitationUrl}</div>
-              
-              <p class="small-text" style="margin-top: 30px;"><em>This invitation will expire in 7 days.</em></p>
-            </div>
-            <div class="footer">
-              <p>&copy; ${new Date().getFullYear()} Proprieta. All rights reserved.</p>
-              <p style="font-size: 12px;">If you didn't expect this invitation, you can safely ignore this email.</p>
-            </div>
-          </div>
-        </body>
-      </html>
-    `;
+    if (error || !data) {
+      return jsonResponse(
+        { success: false, error: "Invitation not found or not accessible." },
+        404,
+      );
+    }
 
-    console.log('Sending invitation email to:', email);
-    console.log('Invitation URL:', invitationUrl);
+    const invitation = data as InvitationRecord;
+    const senderIds = [
+      invitation.agent_id,
+      invitation.service_provider_id,
+      invitation.property_owner_id,
+      invitation.mortgage_lender_id,
+    ].filter(Boolean);
 
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
+    if (!senderIds.includes(auth.user.id)) {
+      return jsonResponse(
+        { success: false, error: "You cannot send this invitation." },
+        403,
+      );
+    }
+
+    const [{ data: senderProfile }, resendApiKey, configuredSiteUrl] =
+      await Promise.all([
+        auth.client
+          .from("profiles")
+          .select("full_name,user_type")
+          .eq("id", auth.user.id)
+          .maybeSingle(),
+        Promise.resolve(Deno.env.get("RESEND_API_KEY")),
+        Promise.resolve(Deno.env.get("SITE_URL") || Deno.env.get("APP_URL")),
+      ]);
+
+    if (!resendApiKey) throw new Error("RESEND_API_KEY is not configured.");
+    if (!configuredSiteUrl) throw new Error("SITE_URL is not configured.");
+
+    const siteUrl = normalizeSiteUrl(configuredSiteUrl);
+    const invitationUrl = buildHashUrl(siteUrl, `/invite/${invitation.token}`);
+    const senderName = senderProfile?.full_name || "Your real estate contact";
+    const senderType = senderProfile?.user_type || "professional";
+    const inviteeName = invitation.invitee_name || "there";
+    const roleLabel = invitation.user_type.replace(/_/g, " ");
+    const personalMessage = invitation.message
+      ? `<div style="background:#eff6ff;border-left:4px solid #2563eb;padding:16px;margin:24px 0;border-radius:4px"><strong>Personal message:</strong><p style="margin:8px 0 0">${escapeHtml(invitation.message)}</p></div>`
+      : "";
+
+    const emailHtml = `<!doctype html>
+<html>
+  <body style="margin:0;background:#f5f5f5;font-family:Arial,sans-serif;color:#1f2937">
+    <div style="max-width:600px;margin:0 auto;background:#fff">
+      <div style="background:#1d4ed8;color:#fff;padding:36px 28px;text-align:center">
+        <h1 style="margin:0">You're invited to Proprieta</h1>
+      </div>
+      <div style="padding:36px 28px">
+        <p>Hello ${escapeHtml(inviteeName)},</p>
+        <p><strong>${escapeHtml(senderName)}</strong>, a ${escapeHtml(senderType.replace(/_/g, " "))}, invited you to join Proprieta as a <strong>${escapeHtml(roleLabel)}</strong>.</p>
+        ${personalMessage}
+        <p style="text-align:center;margin:30px 0">
+          <a href="${escapeHtml(invitationUrl)}" style="display:inline-block;background:#2563eb;color:#fff;padding:14px 28px;border-radius:6px;text-decoration:none;font-weight:700">Accept invitation</a>
+        </p>
+        <p style="font-size:13px;color:#6b7280">Or copy this secure link:</p>
+        <p style="font-size:13px;word-break:break-all;background:#f3f4f6;padding:12px;border-radius:4px">${escapeHtml(invitationUrl)}</p>
+        <p style="font-size:13px;color:#6b7280">This invitation expires in seven days. If you did not expect it, you can ignore this message.</p>
+      </div>
+    </div>
+  </body>
+</html>`;
+
+    const resendResponse = await fetch("https://api.resend.com/emails", {
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${RESEND_API_KEY}`,
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${resendApiKey}`,
       },
       body: JSON.stringify({
-        from: 'Proprieta <noreply@proprieta.co>',
-        to: [email],
-        subject: `${agentName} invited you to join Proprieta as a ${userType}`,
+        from: "Proprieta <noreply@proprieta.co>",
+        to: [invitation.email],
+        subject: `${senderName} invited you to Proprieta`,
         html: emailHtml,
       }),
     });
+    const resendResult = await resendResponse.json();
 
-    const data = await res.json();
-
-    if (!res.ok) {
-      console.error('Resend API error:', data);
-      throw new Error(data.message || 'Failed to send email via Resend');
+    if (!resendResponse.ok) {
+      throw new Error(resendResult.message || "Resend rejected the email.");
     }
 
-    console.log('Invitation email sent successfully via Resend:', data);
+    const serviceClient = createServiceClient();
+    await serviceClient
+      .from("invitations")
+      .update({
+        delivery_status: "sent",
+        email_sent_at: new Date().toISOString(),
+        email_provider_id: resendResult.id ?? null,
+        delivery_error: null,
+      })
+      .eq("id", invitation.id);
 
-    return new Response(
-      JSON.stringify({
+    return jsonResponse(
+      {
         success: true,
-        message: 'Invitation email sent successfully',
-        invitationUrl,
-        emailId: data.id,
-        debug: {
-          email,
-          agentName,
-          userType,
-          token: token.substring(0, 10) + '...',
-        }
-      }),
-      {
-        status: 200,
-        headers: {
-          ...corsHeaders,
-          'Content-Type': 'application/json',
-        },
-      }
+        invitationId: invitation.id,
+        emailId: resendResult.id,
+      },
+      200,
     );
-  } catch (error: any) {
-    console.error('Error sending invitation email:', error);
-    return new Response(
-      JSON.stringify({
-        success: false,
-        error: error.message || 'Failed to send invitation email',
-      }),
-      {
-        status: 500,
-        headers: {
-          ...corsHeaders,
-          'Content-Type': 'application/json',
-        },
+  } catch (error) {
+    console.error("Invitation email delivery failed:", error);
+
+    if (invitationId) {
+      try {
+        await createServiceClient()
+          .from("invitations")
+          .update({
+            delivery_status: "failed",
+            delivery_error: error instanceof Error
+              ? error.message.slice(0, 500)
+              : "Unknown delivery error",
+          })
+          .eq("id", invitationId);
+      } catch (auditError) {
+        console.error("Could not record invitation delivery failure:", auditError);
       }
+    }
+
+    const status = error instanceof RequestAuthError ? error.status : 500;
+    return jsonResponse(
+      {
+        success: false,
+        error: error instanceof Error
+          ? error.message
+          : "Failed to send invitation email.",
+      },
+      status,
     );
   }
 });

@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { ShareCalendarEventModal } from './ShareCalendarEventModal';
 import { RescheduleEventModal } from './RescheduleEventModal';
+import { invokeEdgeFunction } from '../../lib/invoke-edge-function';
 
 type CalendarEvent = {
   id: string;
@@ -129,115 +130,31 @@ export function AgentCalendar() {
 
   const sendConfirmationEmail = async (event: CalendarEvent) => {
     try {
-      console.log('Starting to send confirmation email for event:', event.id);
-      console.log('Event requestor_email:', event.requestor_email);
-      console.log('Event requestor_name:', event.requestor_name);
-
       if (!event.requestor_email) {
-        console.error('Cannot send email: No requestor_email found in event');
         return;
       }
-
-      const { data: profileData } = await supabase
-        .from('profiles')
-        .select('full_name, phone_number')
-        .eq('id', user?.id)
-        .single();
-
-      const startDate = new Date(event.start_time);
-      const viewingDate = startDate.toISOString().split('T')[0];
-      const viewingTime = startDate.toLocaleTimeString('en-US', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true
+      await invokeEdgeFunction('send-calendar-event-notification', {
+        calendarEventId: event.id,
+        notificationType: 'confirmed',
       });
-
-      const propertyAddress = event.property
-        ? `${event.property.address_line1}, ${event.property.city}, ${event.property.state}`
-        : event.location || 'Property Address';
-
-      const emailPayload = {
-        visitorEmail: event.requestor_email,
-        visitorName: event.requestor_name || 'Valued Client',
-        propertyAddress: propertyAddress,
-        viewingDate: viewingDate,
-        viewingTime: viewingTime,
-        agentName: profileData?.full_name || 'Your Agent',
-        agentPhone: profileData?.phone_number || undefined,
-      };
-
-      console.log('Sending email with payload:', emailPayload);
-
-      const apiUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/send-viewing-confirmation`;
-      const response = await fetch(apiUrl, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(emailPayload),
-      });
-
-      const result = await response.json();
-      if (!response.ok) {
-        console.error('Failed to send confirmation email. Status:', response.status);
-        console.error('Error details:', result);
-      } else {
-        console.log('Confirmation email sent successfully:', result);
-        alert('Confirmation email sent successfully!');
-      }
     } catch (error) {
       console.error('Error sending confirmation email:', error);
-      alert('Failed to send confirmation email. Check console for details.');
+      alert('The event was confirmed, but the notification email could not be delivered.');
     }
   };
 
   const sendCancellationEmail = async (event: CalendarEvent) => {
     try {
-      const { data: profileData } = await supabase
-        .from('profiles')
-        .select('full_name, phone_number')
-        .eq('id', user?.id)
-        .single();
-
-      const startDate = new Date(event.start_time);
-      const viewingDate = startDate.toISOString().split('T')[0];
-      const viewingTime = startDate.toLocaleTimeString('en-US', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true
-      });
-
-      const propertyAddress = event.property
-        ? `${event.property.address_line1}, ${event.property.city}, ${event.property.state}`
-        : event.location || 'Property Address';
-
-      const apiUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/send-viewing-cancellation`;
-      const response = await fetch(apiUrl, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          visitorEmail: event.requestor_email,
-          visitorName: event.requestor_name || 'Valued Client',
-          propertyAddress: propertyAddress,
-          viewingDate: viewingDate,
-          viewingTime: viewingTime,
-          agentName: profileData?.full_name || 'Your Agent',
-          agentPhone: profileData?.phone_number || undefined,
-        }),
-      });
-
-      const result = await response.json();
-      if (!response.ok) {
-        console.error('Failed to send cancellation email:', result);
-      } else {
-        console.log('Cancellation email sent successfully');
+      if (!event.requestor_email) {
+        return;
       }
+      await invokeEdgeFunction('send-calendar-event-notification', {
+        calendarEventId: event.id,
+        notificationType: 'cancelled',
+      });
     } catch (error) {
       console.error('Error sending cancellation email:', error);
+      alert('The event was cancelled, but the notification email could not be delivered.');
     }
   };
 
