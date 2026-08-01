@@ -337,7 +337,7 @@ The browser supplies IDs and intent only. Edge Functions load recipients, titles
 
 ### Verification evidence
 
-- `npm run test:unit`: **32/32 tests passed across 6 files**.
+- `npm run test:unit`: **29/29 release tests passed across 5 files** in a clean checkout of the deployment commit.
 - `npm run build`: **passed**, 1,894 modules transformed.
 - `npm run typecheck`: the repository still has **280 pre-existing TypeScript diagnostics** across legacy areas; the changed calendar/invitation files introduce no new functional type error. `AgentDashboard.tsx` retains its pre-existing unused-code diagnostics.
 - Production dependency audit could not reach the npm advisory endpoint from the restricted build environment.
