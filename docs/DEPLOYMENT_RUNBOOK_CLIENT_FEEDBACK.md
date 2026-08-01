@@ -65,7 +65,7 @@ npm run test:unit
 npm run build
 ```
 
-Expected: 29 release tests pass and the Vite build succeeds. The repository-wide typecheck has known legacy diagnostics; changed-file diagnostics must be reviewed independently until the baseline is repaired.
+Expected: 28 release tests pass, the Vite build succeeds, and `npm audit --omit=dev` reports zero production vulnerabilities. The repository-wide typecheck has known legacy diagnostics; changed-file diagnostics must be reviewed independently until the baseline is repaired.
 
 ## 4. Database migration
 
